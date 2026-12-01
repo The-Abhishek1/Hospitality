@@ -27,6 +27,10 @@ data class HomeState(
     val busy: Boolean = false,
     val error: String? = null,
     val message: String? = null,
+    val editor: DeskSession? = null,
+    val selected: List<JsonObject> = emptyList(),
+    val selecting: Boolean = false,
+    val batchResults: List<JsonObject>? = null,
 )
 class HomeViewModel(private val repo: StaffRepository = StaffRepository()) : ViewModel() {
     val state = MutableStateFlow(HomeState())
@@ -61,17 +65,66 @@ class HomeViewModel(private val repo: StaffRepository = StaffRepository()) : Vie
         }
     }
     fun selectProperty(id: String) = loadWorkspace(id)
+    fun book(walkIn: Boolean = false) {
+        val s = state.value; val w = s.workspace ?: return; val hotel = w.hotel ?: return
+        if(s.busy || s.loading || !w.can("reservations.write") || (walkIn && !w.can("frontdesk.manage"))) return
+        state.update { it.copy(editor = DeskSession(hotel, w.day, DeskMode.BOOKING, w.can("frontdesk.manage"), walkIn = walkIn)) }
+    }
+    fun editGuest() = edit(DeskMode.GUEST)
+    fun editStay() = edit(DeskMode.STAY)
+    private fun edit(mode: DeskMode) {
+        val s = state.value; val w = s.workspace ?: return; val hotel = w.hotel ?: return; val detail = s.detail ?: return
+        if(s.busy || s.loading || !detail.flag("can_write") || s.detailModule != Module.GUESTS) return
+        if(mode == DeskMode.STAY && (detail.obj("stay").text("status") != "confirmed" || detail.obj("stay").text("source") == "ota")) return
+        state.update { it.copy(editor = DeskSession(hotel, w.day, mode, w.can("frontdesk.manage"), detail)) }
+    }
+    fun closeEditor(checkLatest: Boolean = false) {
+        state.update { if(checkLatest) it.copy(editor = null, module = Module.GUESTS, detail = null, detailModule = null, detailId = null, filter = "all", query = "", page = 1) else it.copy(editor = null) }
+        refresh()
+    }
+    fun finishEditor(result: DeskResult) {
+        state.update { it.copy(editor = null, module = Module.GUESTS, selected = emptyList(), detailModule = Module.GUESTS, detailId = result.reservation, detail = null, photo = null, filter = "all", page = 1, message = result.message) }
+        refresh()
+    }
+    fun toggleStay(row: JsonObject) {
+        val s = state.value
+        if(s.busy || s.workspace?.can("frontdesk.manage") != true || row.text("status") !in listOf("confirmed", "checked_in")) return
+        val selected = s.selected.any { it.text("id") == row.text("id") }
+        if(!selected && s.selected.size >= 100) { state.update { it.copy(message = "Select up to 100 stays per batch.") }; return }
+        if(!selected && s.selected.isNotEmpty() && s.selected.first().text("status") != row.text("status")) { state.update { it.copy(message = "Select either check-ins or checkouts in the same batch.") }; return }
+        state.update { it.copy(selected = if(selected) it.selected.filterNot { r -> r.text("id") == row.text("id") } else it.selected + row) }
+    }
+    fun clearSelected() { if(!state.value.busy) state.update { it.copy(selected = emptyList()) } }
+    fun toggleSelection() { if(!state.value.busy) state.update { it.copy(selecting = !it.selecting, selected = emptyList()) } }
+    fun selectPage() {
+        val s = state.value
+        if(s.busy || s.loading || s.workspace?.can("frontdesk.manage") != true) return
+        val eligible = s.data.rows().filter { it.text("status") in listOf("confirmed", "checked_in") }
+        val status = s.selected.firstOrNull()?.text("status") ?: eligible.firstOrNull()?.text("status") ?: return
+        val rows = (s.selected + eligible.filter { it.text("status") == status }).distinctBy { it.text("id") }
+        state.update { it.copy(selecting = true, selected = rows.take(100), message = if(rows.size > 100) "The first 100 stays are selected. Process these before starting another batch." else null) }
+    }
+    fun dismissBatch() = state.update { it.copy(batchResults = null) }
+    fun bulkStay() {
+        val s = state.value; if(s.selected.isEmpty() || s.busy) return
+        val operation = if(s.selected.first().text("status") == "confirmed") "check_in" else "check_out"
+        val snapshot = s.selected
+        action("frontdesk_bulk_action", json("p_property" to s.workspace?.hotel?.id, "p_action" to operation, "p_items" to JsonArray(snapshot.map { json("id" to it.text("id"), "version" to it.number("version")) })), success = "Batch finished. Review the result for each guest.", onResult = { response ->
+            val results = (response as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty().map { row -> JsonObject(row + json("name" to snapshot.find { it.text("id") == row.text("id") }?.text("full_name", "Guest"))) }
+            state.update { it.copy(selected = emptyList(), selecting = false, batchResults = results) }
+        })
+    }
     fun selectModule(module: Module) {
         val s = state.value
         if (s.busy || (module != Module.MORE && module !in s.workspace?.modules.orEmpty())) return
         detailHistory.clear()
         loadingJob?.cancel()
-        state.update { it.copy(module = module, data = EmptyJson, detail = null, detailId = null, detailModule = null, photo = null, filter = "", query = "", page = 1, error = null) }
+        state.update { it.copy(module = module, data = EmptyJson, detail = null, detailId = null, detailModule = null, photo = null, selected = emptyList(), selecting = false, filter = "", query = "", page = 1, error = null) }
         refresh()
     }
     fun setFilter(filter: String) {
         if (state.value.busy) return
-        state.update { it.copy(filter = filter, page = 1) }; refresh()
+        state.update { it.copy(filter = filter, page = 1, selected = emptyList()) }; refresh()
     }
     fun search(query: String) { state.update { it.copy(query = query.take(100), page = 1) }; refresh() }
     fun page(delta: Int) { state.update { it.copy(page = (it.page + delta).coerceAtLeast(1)) }; refresh() }
@@ -82,7 +135,7 @@ class HomeViewModel(private val repo: StaffRepository = StaffRepository()) : Vie
         state.update { it.copy(from = from, to = to, page = 1) }; refresh()
     }
     fun refresh(silent: Boolean = false) {
-        if (state.value.busy || (silent && state.value.loading)) return
+        if (state.value.editor != null || state.value.busy || (silent && state.value.loading)) return
         loadingJob?.cancel()
         val ticket = ++generation
         loadingJob = viewModelScope.launch {
@@ -159,7 +212,7 @@ class HomeViewModel(private val repo: StaffRepository = StaffRepository()) : Vie
         generation++; loadingJob?.cancel(); state.update { it.copy(detail = null, detailId = null, detailModule = null, photo = null, error = null, loading = false) }
     }
     fun dismissMessage() = state.update { it.copy(message = null) }
-    private fun action(name: String, args: JsonObject, idempotent: Boolean = true, success: String = "Saved. Your team and enabled guest messages update automatically.") {
+    private fun action(name: String, args: JsonObject, idempotent: Boolean = true, success: String = "Saved. Your team and enabled guest messages update automatically.", onResult: (JsonElement) -> Unit = {}) {
         if (state.value.busy || state.value.loading) return
         loadingJob?.cancel()
         val key = name + args.toString()
@@ -168,7 +221,7 @@ class HomeViewModel(private val repo: StaffRepository = StaffRepository()) : Vie
         state.update { it.copy(busy = true, error = null) }
         actionJob = viewModelScope.launch {
             try {
-                repo.call(name, params); commandIds.remove(key)
+                val result = repo.call(name, params); commandIds.remove(key); onResult(result)
                 reload(); state.update { it.copy(message = success) }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { state.update { it.copy(message = safeError(e)) } }

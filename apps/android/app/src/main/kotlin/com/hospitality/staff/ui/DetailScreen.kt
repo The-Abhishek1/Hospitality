@@ -60,6 +60,26 @@ import java.math.BigDecimal
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Heading(guest.text("full_name", "Guest"), "Booking ${r.text("id").take(8).uppercase()}"); Spacer(Modifier.height(8.dp)); StatusTag(r.text("status")) }
         item { Panel("Stay details") { Field("Check-in", displayDay(r.text("check_in"))); Field("Check-out", displayDay(r.text("check_out"))); Field("Room", room.text("name", "Unassigned")); Field("Room readiness", label(room.text("housekeeping_status", "unassigned"))); Field("Members", (r.number("adults") + r.number("children")).toString()); Field("Phone", guest.text("phone")); Field("Email", guest.text("email")); if(s.workspace.can("finance.read") || s.workspace.can("billing.manage")) Field("Booked room total", money(r.amount("total_amount"), hotel.currency)) } }
+        if(d.flag("can_write")) item { Panel("Manage this stay") {
+            OutlinedButton(onClick = vm::editGuest, enabled = active, modifier = Modifier.fillMaxWidth()) { Text("Edit guest details") }
+            if(r.text("status") == "confirmed" && r.text("source") != "ota") OutlinedButton(onClick = vm::editStay, enabled = active, modifier = Modifier.fillMaxWidth()) { Text("Change dates, room & price") }
+            var advanced by remember(r.text("id")) { mutableStateOf(false) }
+            var notes by remember(r.text("id")) { mutableStateOf(r.text("notes")) }
+            var baseline by remember(r.text("id")) { mutableStateOf(r.text("notes")) }
+            var version by remember(r.text("id")) { mutableStateOf(r.number("version")) }
+            LaunchedEffect(r.number("version")) {
+                if(notes == baseline || notes == r.text("notes")) { notes = r.text("notes"); baseline = notes; version = r.number("version") }
+                else if(baseline == r.text("notes")) version = r.number("version")
+            }
+            TextButton(onClick = { advanced = !advanced }) { Text(if(advanced) "Hide notes & cancellation" else "Reception notes & cancellation") }
+            if(advanced) {
+                val conflict = version != r.number("version")
+                OutlinedTextField(notes, { notes = it.take(2000) }, label = { Text("Reception notes") }, minLines = 2, enabled = active, modifier = Modifier.fillMaxWidth())
+                if(conflict) { Notice("Another teammate changed these notes. Reload their update before saving your corrections."); TextButton(onClick = { notes = r.text("notes"); baseline = notes; version = r.number("version") }) { Text("Reload latest notes") } }
+                OutlinedButton(onClick = { vm.stay(JsonObject(r + ("version" to kotlinx.serialization.json.JsonPrimitive(version))), "notes", notes) }, enabled = active && !conflict && notes != baseline, modifier = Modifier.fillMaxWidth()) { Text("Save notes") }
+                if(r.text("status") == "confirmed" && r.text("source") != "ota") ConfirmButton("Cancel reservation & release room", "Confirm this booking should be cancelled. Booking history is retained; billing and cancellation checks still apply.", active, true) { vm.stay(r, "cancel", it) }
+            }
+        } }
         if(blocked.isNotBlank() && r.text("status") == "confirmed") item { Notice(blocked) }
         if(journey.rows("documents").isNotEmpty()) item { Text("Identity documents", style = MaterialTheme.typography.titleLarge) }
         items(journey.rows("documents"), key = { it.text("id") }) { document ->

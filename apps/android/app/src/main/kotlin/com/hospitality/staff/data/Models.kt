@@ -83,7 +83,7 @@ fun displayTime(value: String, timezone: String): String = runCatching { Instant
 fun money(value: BigDecimal, currency: String): String = runCatching { NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply { this.currency = Currency.getInstance(currency) }.format(value) }.getOrElse { "$currency ${value.toPlainString()}" }
 fun label(value: String): String = when (value) {
     "confirmed" -> "Confirmed"; "checked_in" -> "In house"; "checked_out" -> "Checked out"; "no_show" -> "No-show"
-    "awaiting_payment" -> "Awaiting deposit"; "open" -> "To do"; "in_progress" -> "In progress"; "done" -> "Completed"
+    "pending_payment", "awaiting_payment" -> "Awaiting deposit"; "open" -> "To do"; "in_progress" -> "In progress"; "done" -> "Completed"
     "placed" -> "New order"; "ready" -> "Ready to serve"; "serving" -> "On the way"; "served" -> "Delivered"
     "dirty" -> "Needs cleaning"; "clean" -> "Clean"; "new" -> "New request"
     else -> value.replace('_', ' ').replaceFirstChar { it.uppercase() }

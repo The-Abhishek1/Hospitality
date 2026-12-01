@@ -20,7 +20,9 @@ The selected property is shown once, with a searchable hotel switcher. Lists are
 
 - Sign in, restore a session, switch hotels and sign out. Pending team invitations are accepted using the same backend flow as the web app.
 - Today: choose today, yesterday, the last seven days, this month or a custom range. Current in-house guests and room cleanliness are labelled separately from period activity. Collections are receipts, including deposits, rather than earned revenue.
-- Guests: today's check-ins, in-house guests, checkouts, missed arrivals and searchable stay history. Check-in retains document, clean-room and booking-version checks. No-show actions preserve history and release inventory after confirmation.
+- Reservations and walk-ins: a native two-step form checks live room availability, custom nightly/date prices, capacity and rate plans. Choose an available room or automatic assignment, then enter a new guest or explicitly select a returning profile. A walk-in checks the guest in when readiness checks pass; otherwise it retains the confirmed booking and explains what still needs attention. Booking welcome permission is recorded explicitly, with evidence, and uses the existing WhatsApp event rules.
+- Guests: today's check-ins, in-house guests, checkouts, missed arrivals and searchable stay history. Edit guest contact details with a change reason; correcting a phone requires confirmation that old WhatsApp permissions will reset. Requote and change eligible direct stays, edit reception notes, cancel or mark a no-show while retaining history.
+- Batch check-in/out: select guests or select the current page, then confirm a batch of up to 100 stays. Each stay retains its own document, room, billing and version checks. The result lists successes and blocked stays individually.
 - Documents: view a short-lived, audited identity-photo preview and approve or request replacement. Only files that passed the configured preparation/scanning checks are reviewable. Photo viewing prevents screenshots; images are sampled before display and are not saved to the gallery.
 - Tasks: claim available work, start, complete each categorized checklist item, then finish. The server rejects incomplete required checks; housekeeping and linked guest-request events remain shared with the web app.
 - Kitchen: view item quantities, notes and priority; move orders through their allowed statuses. Food progress and guest feedback automation continue through the same database hooks.
@@ -28,7 +30,7 @@ The selected property is shown once, with a searchable hotel switcher. Lists are
 - Billing: review → settle → invoice → checkout. Record money already received, with explicit confirmation and transaction references for UPI/bank receipts. Refunds after invoicing create matching credit notes. Razorpay collections/refunds continue through the existing server integration. Invoice status and safe retry are visible.
 - Inbox: guest/enquiry filters, bounded chat history, fixed reply composer, human handoff and approved supported templates outside the reply window. Successful sends show queue/delivery status rather than claiming immediate delivery.
 
-Hotel setup, creating bookings/walk-ins/groups, rate configuration, advanced assignment/notes, image replies, full conversation history, attendance/pay and complex billing corrections open the existing web workspace. Browser pages use their own login session; app access tokens are never inserted into a URL. No WebView exposes a privileged session.
+Hotel setup, creating multi-room group bookings, rate configuration, advanced staff assignment, image replies, full conversation history, attendance/pay and complex billing corrections open the existing web workspace. Browser pages use their own login session; app access tokens are never inserted into a URL. No WebView exposes a privileged session.
 
 ## Build
 
@@ -79,7 +81,9 @@ With an emulator running:
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-Native UI tests use synthetic in-memory RPC responses; they do not contact real hotels or send guest messages. They exercise the owner view/property switcher and housekeeping checklist completion. JVM tests cover capability-based navigation, custom roles, dates and exact monetary input.
+Native UI tests use synthetic in-memory RPC responses; they do not contact real hotels or send guest messages. They exercise the owner view/property switcher, housekeeping checklist, booking form, returning guests, interrupted booking response/retry, walk-in readiness, stay/profile edits and partial batch completion. JVM tests cover capability-based navigation, custom roles, dates, exact monetary input and booking/contact validation.
+
+`NativeBookingBackendTest` uses a fresh local fixture with three rooms. It checks the same native booking controller against real hotel transactions: create a reservation, correct its profile, change its dates, book the same returning profile, save a document-blocked walk-in, and process a mixed-readiness check-in batch. Provision a fresh fixture for each optional backend test; they intentionally modify their synthetic stays.
 
 `NativeBackendTest` is an optional integration test against **local Supabase only**. It is skipped unless a private synthetic fixture is injected into the emulator's app files as `qa-native.json`. The fixture contains `owner`, `housekeeping` and `kitchen` test credentials (`email`, `password`, `id`), plus `property`, `second`, `reservation`, `task`, `document` and `menu` IDs. It requires a two-item cleaning checklist, a prepared synthetic photo, a ₹500 one-night reservation and a ₹100 menu item. Run the local `document-access` Edge Function as well. The test covers secure document viewing, role-scoped work, check-in, kitchen progress, service completion, exact settlement, automatic invoicing and checkout. Never use real identity documents, guest phones or hosted credentials in this fixture; it is deleted after the test.
 

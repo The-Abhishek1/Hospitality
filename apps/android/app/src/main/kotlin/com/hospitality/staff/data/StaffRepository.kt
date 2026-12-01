@@ -7,6 +7,11 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
@@ -30,6 +35,14 @@ open class StaffRepository(private val overrideDb: SupabaseClient? = null) {
     open suspend fun call(name: String, args: JsonObject = EmptyJson): JsonElement = db.postgrest.rpc(name, args).data.let { if(it.isBlank()) JsonNull else Json.parseToJsonElement(it) }
     suspend fun objectCall(name: String, args: JsonObject = EmptyJson): JsonObject = call(name, args) as? JsonObject ?: EmptyJson
     suspend fun workspace(property: String? = null) = Workspace.parse(objectCall("mobile_workspace", json("p_property" to property)))
+    open suspend fun bookingSetup(property: String): JsonObject = coroutineScope {
+        val types = async { Json.parseToJsonElement(db.from("accommodation_types").select(Columns.list("id", "name", "max_occupancy", "base_rate")) { filter { eq("property_id", property) }; order("name", Order.ASCENDING) }.data) }
+        val rates = async { Json.parseToJsonElement(db.from("rate_plans").select(Columns.list("id", "name", "adjustment_percent")) { filter { eq("property_id", property) }; order("name", Order.ASCENDING) }.data) }
+        val defaults = async { call("property_booking_defaults", json("p_property" to property)) }
+        val guests = async { call("frontdesk_guest_choices", json("p_property" to property)) }
+        val welcome = async { call("booking_welcome_status", json("p_property" to property)) }
+        json("types" to types.await(), "rates" to rates.await(), "defaults" to defaults.await(), "guests" to guests.await(), "welcome" to welcome.await())
+    }
     suspend fun documentPhoto(document: String): ByteArray = withContext(Dispatchers.IO) {
         // Storage stays private. The existing staff endpoint audits access as the caller,
         // then signs the checked preview server-side; Android never gets service credentials.

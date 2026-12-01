@@ -34,6 +34,7 @@ fun HomeScreen(onSignOut: () -> Unit, userId: String, vm: HomeViewModel = viewMo
     DisposableEffect(vm) { onDispose { if(activity?.isChangingConfigurations != true) vm.clear() } }
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() } }
     LaunchedEffect(vm, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while(true) { delay(30_000); vm.refresh(silent = true) } } }
+    s.editor?.let { editor -> FrontDeskScreen(editor, userId, vm::finishEditor, vm::closeEditor); return }
     BackHandler(enabled = s.detailId != null && !s.busy) { vm.back() }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = {
         TopAppBar(title = {
@@ -82,11 +83,17 @@ fun HomeScreen(onSignOut: () -> Unit, userId: String, vm: HomeViewModel = viewMo
             Spacer(Modifier.height(24.dp))
         }
     }
+    s.batchResults?.let { results -> AlertDialog(onDismissRequest = vm::dismissBatch, title = { Text("${results.count { it.flag("success") }} of ${results.size} completed") }, text = {
+        LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(results, key = { it.text("id") }) { row -> Column { Text(row.text("name", "Guest"), fontWeight = FontWeight.Bold); if(row.flag("success")) Caption("Completed") else Notice(row.text("error", "Open this stay and review its readiness."), true) } }
+        }
+    }, confirmButton = { TextButton(onClick = vm::dismissBatch) { Text("Done") } }) }
 }
 @Composable private fun TodayScreen(s: HomeState, vm: HomeViewModel) {
     val w = s.workspace ?: return; val d = s.data; val stays = d.obj("stays"); val receipts = d.obj("money"); val rooms = d.obj("rooms"); val day = runCatching { LocalDate.parse(w.day) }.getOrDefault(LocalDate.now())
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Heading("Your hotel, at a glance", "${w.hotel?.name} · ${w.hotel?.timezone}") }
+        if(w.can("reservations.write")) item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button(onClick = { vm.book() }, enabled = !s.busy && !s.loading, modifier = Modifier.weight(1f)) { Text("New reservation") }; if(w.can("frontdesk.manage")) OutlinedButton(onClick = { vm.book(true) }, enabled = !s.busy && !s.loading, modifier = Modifier.weight(1f)) { Text("Walk-in") } } }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DateRangeButton(s.from, s.to, !s.busy && !s.loading, vm::dates)
@@ -123,9 +130,18 @@ private fun filters(module: Module) = when(module) {
         item { Heading(s.module.label, when(s.module) { Module.TASKS -> "Claim work, follow the checklist and finish it."; Module.ORDERS -> "Orders and delivery updates in one place."; Module.INBOX -> "Guests and new booking enquiries."; else -> "${total} ${if(s.module == Module.BILLING) "guest bills" else "results"} · hotel time" }) }
         item { FilterBar(if(s.module == Module.ROOMS && !roomTasks) listOf("" to "Active rooms", "dirty" to "Needs cleaning", "occupied" to "Occupied", "blocked" to "Blocked") else filters(s.module), s.filter, !s.busy, vm::setFilter) }
         item { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(search, { search = it.take(100) }, label = { Text("Search ${s.module.label.lowercase()}") }, singleLine = true, modifier = Modifier.weight(1f)); IconButton(onClick = { vm.search(search) }, enabled = !s.loading && !s.busy) { Icon(StaffIcons.Search, "Search") } } }
-        if(s.module == Module.GUESTS && s.workspace?.can("reservations.write") == true) item { WebButton(s.workspace.hotel?.id, "reservations/new", "New booking / walk-in") }
+        if(s.module == Module.GUESTS && s.workspace?.can("reservations.write") == true) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button(onClick = { vm.book() }, enabled = !s.busy && !s.loading, modifier = Modifier.weight(1f)) { Text("New reservation") }; if(s.workspace.can("frontdesk.manage")) OutlinedButton(onClick = { vm.book(true) }, enabled = !s.busy && !s.loading, modifier = Modifier.weight(1f)) { Text("Walk-in") } }
+        }
+        if(s.module == Module.GUESTS && s.workspace?.can("frontdesk.manage") == true && rows.isNotEmpty()) item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { OutlinedButton(onClick = vm::toggleSelection, enabled = !s.busy && !s.loading) { Text(if(s.selecting) "Cancel selection" else "Select guests") }; if(s.selecting) TextButton(onClick = vm::selectPage, enabled = !s.busy && !s.loading) { Text("Select this page") } } }
+        if(s.module == Module.GUESTS && s.selected.isNotEmpty()) item { Panel("${s.selected.size} guests selected") {
+            Caption("Each stay is checked independently. Documents, room readiness, pending orders and billing checks still apply.")
+            ConfirmButton(if(s.selected.first().text("status") == "confirmed") "Check in selected guests" else "Check out selected guests", "Continue for ${s.selected.size} guests? Ready stays will complete; other stays will show the reason they need attention.", !s.busy && !s.loading) { vm.bulkStay() }
+            TextButton(onClick = vm::clearSelected, enabled = !s.busy) { Text("Clear selection") }
+        } }
         if(rows.isEmpty() && !s.loading && s.error == null) item { Panel { Text("You're up to date", style = MaterialTheme.typography.titleMedium); Caption("No matching items in this view. Try another filter or refresh.") } }
         items(rows, key = { it.text("id", it.text("reservation_id")) }) { row ->
+            if(s.module == Module.GUESTS && s.selecting && s.workspace?.can("frontdesk.manage") == true && row.text("status") in listOf("confirmed", "checked_in")) CheckAgreement("Select ${row.text("full_name", "guest")}", s.selected.any { it.text("id") == row.text("id") }, !s.busy && !s.loading) { vm.toggleStay(row) }
             RecordCard(s.module, row, s.workspace!!.hotel!!.currency, !s.busy) {
                 when {
                     s.module == Module.ROOMS -> if(row.text("task_id").isNotBlank()) vm.open(Module.TASKS, row.text("task_id")) else roomNotice = true
