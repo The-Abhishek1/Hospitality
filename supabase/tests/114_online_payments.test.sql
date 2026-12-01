@@ -97,6 +97,8 @@ select public.apply_online_payment(:'intent',(:'job'::jsonb->>'lease')::uuid,jso
 reset role;
 select is((select sum(amount)from public.refunds where property_id=:'pid'),100::numeric,'verified gateway refund is recorded automatically');
 select is((select count(*)::int from public.refunds where provider_refund_id='rfnd_QARefund'),1,'refund reference is unique');
+select is((select sum(amount)from public.credit_notes where property_id=:'pid'),100::numeric,'verified refund after invoicing automatically issues its credit note');
+select is(private.reservation_balance(:'rid'),0::numeric,'gateway refund and credit note keep the invoiced folio balanced');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"e1000000-0000-0000-0000-000000000002","role":"authenticated"}',true);
 select is((select count(*)::int from public.hotel_payment_requests where id=:'intent'),0,'another hotel owner cannot see this payment');

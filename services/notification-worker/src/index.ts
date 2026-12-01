@@ -30,6 +30,7 @@ async function tick():Promise<number>{
  const automationsEnabled=process.env.WHATSAPP_AUTOMATIONS_ENABLED==='true';
  if(automationsEnabled){await syncTemplates();const {error}=await db.rpc('dispatch_whatsapp_automations',{p_limit:50,p_portal_origin:process.env.GUEST_PORTAL_URL??null});if(error)throw error;}
  if(campaignsEnabled){const {error:dispatchError}=await db.rpc('dispatch_whatsapp_campaigns',{p_limit:50});if(dispatchError)throw dispatchError;}
+ if(automationsEnabled){const reminders=await db.rpc('dispatch_whatsapp_enquiry_followups',{p_limit:25});if(reminders.error)throw reminders.error;}
  const concierge=await db.rpc('dispatch_whatsapp_guest_replies',{p_limit:50,p_portal_origin:process.env.GUEST_PORTAL_URL??null});if(concierge.error)throw concierge.error;
  const {data,error}=await db.rpc('claim_outbound_messages_v5',{p_limit:10,p_allow_campaigns:campaignsEnabled,p_allow_automations:automationsEnabled});if(error)throw error;
  const jobs=(data??[]) as Job[];

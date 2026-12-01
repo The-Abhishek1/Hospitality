@@ -10,15 +10,15 @@ Guests communicate through WhatsApp. Documents, food selection and itemized bill
 | --- | --- |
 | Hotel setup | Account confirmation, business and property onboarding, hotel settings, multiple-property switching, team roles and emailed invitations. |
 | Today | Arrivals, checkouts, document review, room readiness and operational work needing attention. Detailed charts live in Reports & insights. |
-| Reservations | Calendar-first availability, search and filters, guest profiles, room allocation, walk-ins, group reservations, bulk check-in/out, cancellations and no-shows. |
+| Reservations | Calendar-first availability, missed-arrival warnings across calendar dates, search and filters, guest profiles, room allocation, walk-ins, group reservations, bulk check-in/out, cancellations and no-shows. |
 | Rooms and rates | Room types, units, inventory blocks, housekeeping status and date-specific nightly pricing for weekdays, weekends and selected periods. |
 | WhatsApp setup | Guided connection and automation setup, Embedded Signup, supported WhatsApp Business app Coexistence, encrypted per-hotel credentials and connection controls. |
 | Guest messages | Default template preparation and approval tracking, automatic assignments, custom templates with supported photos/links, grouped menus, event rules, consent and delivery history. |
-| Booking in WhatsApp | Public hotel enquiries and saved photos, single-room or group booking, one 50% deposit link, timed inventory holds and booking confirmation. |
+| Booking in WhatsApp | Public hotel enquiries and saved photos, one configurable reminder for quiet room enquiries, single-room or group booking, one 50% deposit link, timed inventory holds and booking confirmation. |
 | Inbox and campaigns | Conversation search, guest/enquiry views, staff assignment, human handoff, photo replies, filtered campaign audiences, scheduling and recipient delivery status. |
 | Food and services | Menu photos, dietary labels, portions, restaurant/room-service availability, CSV/Excel menu import, kitchen progress, service requests and guest feedback. |
 | Housekeeping and staff | Assigned tasks, room cleaning, categorized completion checklists, attendance, leave, staff import and individual/group salary settings. |
-| Billing | Per-stay folios, room and order charges, manual collections, adjustments, refunds, invoices, credit notes, night audits and per-hotel Razorpay connections. |
+| Billing | Guided bill review, settlement, automatic invoicing and explicit checkout; invoice PDFs and WhatsApp delivery status/retry; manual collections, adjustments, refunds, credit notes, night audits and per-hotel Razorpay connections. |
 | Administration | Business/hotel directories, plans, account suspension, property archive/reopen and platform-admin hotel/business deletion workflows. |
 
 Feature access depends on the user's role and the selected property. External delivery and collection also require the relevant provider connection and background worker.
@@ -36,7 +36,7 @@ Feature access depends on the user's role and the selected property. External de
 
 Direct bookings made by staff can also trigger the booking welcome when prior contact permission is recorded and the hotel's welcome is enabled. Ongoing stay updates and optional offers have separate consent. STOP, the reply window and human handoff are respected. Template submission does not guarantee Meta approval or activate every message immediately.
 
-See [guest journey](docs/whatsapp-guest-journey.md), [guest menus](docs/whatsapp-guest-menu.md), [automation](docs/whatsapp-automations.md) and [group booking details](docs/local-development.md#whatsapp-room-and-group-bookings).
+See [guest journey](docs/whatsapp-guest-journey.md), [guest menus](docs/whatsapp-guest-menu.md), [automation](docs/whatsapp-automations.md), [settlement and enquiry reminders](docs/settlement-and-enquiry-reminders.md) and [group booking details](docs/local-development.md#whatsapp-room-and-group-bookings).
 
 ## Run locally
 

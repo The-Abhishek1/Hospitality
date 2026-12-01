@@ -3,6 +3,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select no_plan();
+-- Original 23-event domain audit; feedback, serving and deposit hooks are exercised by suites 118, 140, 142 and 150.
+create temporary view original_event_catalog as select x from jsonb_array_elements(public.whatsapp_automation_catalog())x where x->>'key'not in('order_feedback','request_feedback','order_serving','booking_deposit_requested','booking_deposit_paid','booking_payment_expired','booking_payment_failed');
+grant select on original_event_catalog to authenticated,service_role;
 insert into auth.users(id,email)values('e1000000-0000-0000-0000-000000000001','automation-owner@test.invalid'),('e1000000-0000-0000-0000-000000000002','automation-other@test.invalid');
 insert into public.tenants(id,name,slug)values('e2000000-0000-0000-0000-000000000001','Automation A','automation-a'),('e2000000-0000-0000-0000-000000000002','Automation B','automation-b');
 insert into public.properties(id,tenant_id,name,property_type)values('e3000000-0000-0000-0000-000000000001','e2000000-0000-0000-0000-000000000001','Hotel A','hotel'),('e3000000-0000-0000-0000-000000000002','e2000000-0000-0000-0000-000000000002','Hotel B','hotel');
@@ -25,7 +28,7 @@ select set_config('request.jwt.claims','{"sub":"e1000000-0000-0000-0000-00000000
 select lives_ok(format('select public.save_whatsapp_automation_rule(%L,%L,0,true,%L,%L,0)',
  'e3000000-0000-0000-0000-000000000001',x->>'key',t.id,case when x->>'key'='booking_confirmed'then'["portal_url"]'else'[]'end),
  'Owner can assign an existing approved template and activate '||(x->>'key'))
-from jsonb_array_elements(public.whatsapp_automation_catalog())x
+from original_event_catalog
 join public.message_templates t on t.property_id='e3000000-0000-0000-0000-000000000001'
  and t.name=case when x->>'key'='review_request'then'wired_marketing'when x->>'key'='booking_confirmed'then'wired_welcome'else'wired_utility'end;
 select set_config('test.wire_parameter',(select id::text from public.message_templates where property_id='e3000000-0000-0000-0000-000000000001'and name='wired_parameter'),true);
@@ -79,7 +82,7 @@ insert into public.refunds(tenant_id,property_id,payment_id,amount,reason)values
 insert into public.invoices(tenant_id,property_id,folio_id,number,total,currency)values('e2000000-0000-0000-0000-000000000001','e3000000-0000-0000-0000-000000000001',current_setting('test.wire_folio')::uuid,'WIRE-1',400,'INR');
 update public.reservations set status='checked_out',checked_out_at=now()where id='e5000000-0000-0000-0000-000000000002';
 select ok(exists(select 1 from public.whatsapp_automation_events where property_id='e3000000-0000-0000-0000-000000000001'and event_key=x->>'key'),'Real domain write captures '||(x->>'key'))
-from jsonb_array_elements(public.whatsapp_automation_catalog())x where not(x->>'scheduled')::boolean;
+from original_event_catalog where not(x->>'scheduled')::boolean;
 -- Three independent stays ensure all scheduled paths run in the same dispatcher invocation.
 insert into public.reservations(id,tenant_id,property_id,guest_id,status,check_in,check_out,total_amount,currency,checked_out_at)values
  ('e5000000-0000-0000-0000-000000000003','e2000000-0000-0000-0000-000000000001','e3000000-0000-0000-0000-000000000001','e4000000-0000-0000-0000-000000000001','confirmed',current_date+1,current_date+3,5000,'INR',null),
@@ -91,8 +94,8 @@ set local role service_role;
 select public.dispatch_whatsapp_automations(200,'https://guest.test');
 reset role;
 select ok(exists(select 1 from public.whatsapp_automation_events where property_id='e3000000-0000-0000-0000-000000000001'and event_key=x->>'key'),'Scheduler captures '||(x->>'key'))
-from jsonb_array_elements(public.whatsapp_automation_catalog())x where(x->>'scheduled')::boolean;
-select is((select count(distinct event_key)::integer from public.whatsapp_automation_events where property_id='e3000000-0000-0000-0000-000000000001'),23,'Every listed event is wired to a real source or scheduler');
+from original_event_catalog where(x->>'scheduled')::boolean;
+select is((select count(distinct event_key)::integer from public.whatsapp_automation_events where event_key in(select x->>'key'from original_event_catalog)and property_id='e3000000-0000-0000-0000-000000000001'),23,'Every listed event is wired to a real source or scheduler');
 select ok(not exists(select 1 from public.messages where property_id='e3000000-0000-0000-0000-000000000001'),'No guest permission means no queued message, despite active rules');
 select ok(not exists(select 1 from public.whatsapp_automation_events where property_id='e3000000-0000-0000-0000-000000000001'and(payload::text like '%private/test%'or payload::text like '%Internal notes%')),'Document paths and private staff notes stay out of template data');
 -- Old invalid configurations must remain pausable after validation is tightened.

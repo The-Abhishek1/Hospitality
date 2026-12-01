@@ -83,7 +83,7 @@ set local role service_role;
 select public.ingest_whatsapp_inbound('12345678001','greeting-published-hi','919111111111','Asha','greeting-published-hi','text','Hello','{}',now());
 select is(public.dispatch_whatsapp_guest_replies(50,'https://guest.test'),1,'Hello queues the published custom menu through the guest journey');
 reset role;
-select is((select m.outbound_payload#>>'{interactive,body,text}'from public.messages m join public.messages source on source.id=m.guest_reply_to where source.wa_message_id='greeting-published-hi'and m.direction='out'),current_setting('t.menu')::jsonb->>'intro','saved greeting is the actual WhatsApp interactive menu body');
+select is((select m.outbound_payload#>>'{interactive,body,text}'from public.messages m join public.messages source on source.id=m.guest_reply_to where source.wa_message_id='greeting-published-hi'and m.direction='out'),'Welcome to Hotel A. How can we help with your stay?','published menu uses the hotel-name greeting introduced in migration 134');
 select is((select m.outbound_payload#>>'{interactive,action,sections,0,rows,0,title}'from public.messages m join public.messages source on source.id=m.guest_reply_to where source.wa_message_id='greeting-published-hi'and m.direction='out'),'Hotel information','greeting is attached to real category choices');
 select is((select count(*)::integer from public.messages m join public.messages source on source.id=m.guest_reply_to where source.wa_message_id='greeting-published-hi'and m.direction='out'),1,'one greeting/menu reply, not an unrelated standalone message');
 select is(public.dispatch_whatsapp_guest_replies(50,'https://guest.test'),0,'replayed worker tick does not repeat the greeting');

@@ -28,7 +28,7 @@ test('automation transport preserves approved named and positional parameters',a
  });
 });
 test('guest menu and image replies preserve rich content and cannot override the recipient',async()=>{
- for(const rich of [{type:'interactive',interactive:{type:'list',body:{text:'Welcome'},action:{button:'Choose',sections:[{title:'Hotel',rows:[{id:'guest:photos',title:'Photos'}]}]}}},{type:'image',image:{link:'https://hotel.invalid/photo.jpg',caption:'Our hotel'}},{type:'interactive',interactive:{type:'cta_url',body:{text:'Your stay'},action:{name:'cta_url',parameters:{display_text:'Open guest page',url:'https://guest.invalid/s/private'}}}}]){
+ for(const rich of [{type:'document',document:{link:'https://hotel.invalid/s/private/invoice/id/pdf',filename:'INV-2026-000001.pdf',caption:'Your settled invoice'}},{type:'interactive',interactive:{type:'list',body:{text:'Welcome'},action:{button:'Choose',sections:[{title:'Hotel',rows:[{id:'guest:photos',title:'Photos'}]}]}}},{type:'image',image:{link:'https://hotel.invalid/photo.jpg',caption:'Our hotel'}},{type:'interactive',interactive:{type:'cta_url',body:{text:'Your stay'},action:{name:'cta_url',parameters:{display_text:'Open guest page',url:'https://guest.invalid/s/private'}}}}]){
   await send({...job,msg_type:rich.type,outbound_payload:{...rich,to:'attacker',messaging_product:'other'}},'test','https://provider.invalid',async(_url,opts)=>{const payload=JSON.parse(opts.body);assert.equal(payload.to,job.wa_contact_id);assert.equal(payload.messaging_product,'whatsapp');assert.deepEqual(payload[rich.type],rich[rich.type]);return new Response(JSON.stringify({messages:[{id:'rich-id'}]}));});
  }
 });

@@ -23,7 +23,8 @@ insert into public.hotel_message_photos(id,property_id,name,url,mime_type)values
 ('11700000-0000-4000-8000-000000000004',:'pid','Welcome collage','https://photos.test/collage.jpg','image/jpeg');
 insert into public.whatsapp_guest_settings(property_id,tenant_id,data)values(:'pid',:'tenant','{"maps_url":"https://maps.example/hotel-a","review_url":"https://review.example/hotel-a","website_url":"https://hotel.example"}');
 create temporary table default_fixture(payload jsonb);
-\copy default_fixture from 'supabase/tests/fixtures/whatsapp-default-templates.json'
+\ir fixtures/whatsapp-default-templates.inc
+insert into default_fixture select pg_temp.default_template_fixture();
 select is((select count(*)::int from public.whatsapp_default_templates where property_id=:'pid'),42,'new WhatsApp connection creates the full per-hotel starter registry');
 set local role authenticated;
 select set_config('request.jwt.claims',json_build_object('sub',:'owner','role','authenticated')::text,true);

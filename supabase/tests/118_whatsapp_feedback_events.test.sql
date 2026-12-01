@@ -23,7 +23,8 @@ select public.save_whatsapp_journey(:'pid',0,true,1,true,'photo');
 select public.authorize_whatsapp_stay_updates(:'pid',:'rid',0,'granted','Synthetic verified stay-update agreement for feedback testing.',true);
 reset role;
 create temporary table feedback_fixture(payload jsonb);
-\copy feedback_fixture from 'supabase/tests/fixtures/whatsapp-default-templates.json'
+\ir fixtures/whatsapp-default-templates.inc
+insert into feedback_fixture select pg_temp.default_template_fixture();
 grant select on feedback_fixture to service_role;
 set local role service_role;
 select public.sync_whatsapp_provider_templates('e6000000-0000-0000-0000-000000000001','12345678002',(select jsonb_agg(x||'{"provider_status":"APPROVED"}'::jsonb)from feedback_fixture cross join lateral jsonb_array_elements(payload)x));

@@ -28,6 +28,7 @@ Deno.serve(async req=>{
    }catch{await db.from('whatsapp_connections').update({templates_sync_after:new Date(Date.now()+5*60*1000).toISOString()}).eq('id',c.id);console.error('Provider template sync unavailable',c.id);}}
    const dispatch=await db.rpc('dispatch_whatsapp_automations',{p_limit:50,p_portal_origin:Deno.env.get('GUEST_PORTAL_URL')??null});if(dispatch.error)throw dispatch.error;
   }
+  if(automations){const reminders=await db.rpc('dispatch_whatsapp_enquiry_followups',{p_limit:25});if(reminders.error)throw reminders.error;}
   const guestReplies=await db.rpc('dispatch_whatsapp_guest_replies',{p_limit:50,p_portal_origin:Deno.env.get('GUEST_PORTAL_URL')??null});if(guestReplies.error)throw guestReplies.error;
   if(campaigns){const dispatch=await db.rpc('dispatch_whatsapp_campaigns',{p_limit:50});if(dispatch.error)throw dispatch.error;}
   // Claim one message at a time so a bounded invocation never abandons a whole batch.

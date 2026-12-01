@@ -39,3 +39,14 @@ export async function auditOperation(_:BillingState,fd:FormData):Promise<Billing
  const db=await createClient();const {data,error}=await db.rpc('billing_run_audit',{p_property:pid,p_date:day,p_request:request});
  if(error)return{error:friendly(error)};revalidatePath('/dashboard');revalidatePath(`/p/${pid}/billing`,'layout');return{success:'Night audit completed.',summary:data as AuditSummary,request,fields:{day}};
 }
+export async function beginSettlement(_:BillingState,fd:FormData):Promise<BillingState>{
+ const pid=field(fd,'pid'),rid=field(fd,'reservation');if(!validId(pid)||!validId(rid)||field(fd,'confirm')!=='yes')return{error:'Review and confirm the final bill first.'};
+ const db=await createClient(),{error}=await db.rpc('billing_begin_settlement',{p_property:pid,p_reservation:rid,p_balance:field(fd,'balance')});
+ if(error)return{error:friendly(error)};revalidatePath(`/p/${pid}/billing`,'layout');redirect(`/p/${pid}/billing/${rid}?notice=settlement`);
+}
+export async function finishSettlementCheckout(_:BillingState,fd:FormData):Promise<BillingState>{
+ const pid=field(fd,'pid'),rid=field(fd,'reservation'),version=Number(field(fd,'version'));if(!validId(pid)||!validId(rid)||!Number.isInteger(version)||field(fd,'confirm')!=='yes')return{error:'Confirm that the guest is leaving before checkout.'};
+ const db=await createClient(),{error}=await db.rpc('frontdesk_action',{p_id:rid,p_version:version,p_action:'check_out',p_reason:''});
+ if(error)return{error:friendly(error)};revalidatePath('/dashboard');revalidatePath(`/p/${pid}/billing`,'layout');revalidatePath(`/p/${pid}/reservations`,'layout');redirect(`/p/${pid}/billing/${rid}?notice=checkout`);
+}
+export async function retryInvoiceDelivery(_:BillingState,fd:FormData):Promise<BillingState>{const pid=field(fd,'pid'),invoice=field(fd,'invoice');if(!validId(pid)||!validId(invoice))return{error:'Reload this bill and try again.'};const db=await createClient(),{error}=await db.rpc('retry_invoice_delivery',{p_property:pid,p_invoice:invoice});if(error)return{error:friendly(error)};revalidatePath(`/p/${pid}/billing`,'layout');return{success:'Invoice delivery requested. The same invoice is reused.'};}

@@ -1,0 +1,1 @@
+Noto Sans, Noto Sans Devanagari and Noto Sans Kannada from https://github.com/notofonts/noto-fonts (SIL Open Font License 1.1; see LICENSE). Bundled for invoice PDFs, with no font-service request containing guest data. Unsupported scripts fail clearly rather than silently changing invoice identities.

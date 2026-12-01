@@ -72,6 +72,8 @@ jobs:
           npm run test:reservations
           npm run test:inbox
           npm run test:billing
+          npm run test:invoice-pdf
+          npm run test:guest-tasks
           npm run test:service-desk
           npm run test:tasks
           npm run test:inventory

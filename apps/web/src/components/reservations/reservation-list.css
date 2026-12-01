@@ -87,3 +87,6 @@
 
 .workspace-reservations-list .reservation-calendar-insights{border:0;border-top:1px solid #e0e5ec;border-radius:0}
 @media(max-width:600px){.reservation-list-heading:has(.reservation-group-booking){flex-wrap:wrap;align-items:flex-start}.reservation-list-heading:has(.reservation-group-booking) .reservation-list-actions{width:100%;justify-content:flex-start;flex-wrap:wrap}}
+
+.reservation-missed-panel{background:#fff8e9;border:1px solid #ead6aa;border-radius:12px;padding:16px 20px;margin-bottom:20px}.reservation-missed-panel summary{display:flex;gap:12px;align-items:center;cursor:pointer;font-weight:600;flex-wrap:wrap}.reservation-missed-panel summary strong{background:#8a5010;color:#fff;border-radius:14px;padding:2px 9px}.reservation-missed-panel summary span:last-child{font-size:13px;font-weight:400}.reservation-missed-panel ul{list-style:none;padding:0}.reservation-missed-panel li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #ead6aa}.reservation-missed-panel small{display:block;margin-top:4px}.reservation-missed-panel p{font-size:13px;margin:12px 0 0}.res-calendar-stay.missed-arrival{background:#fff0cf!important;color:#79420c!important;border-left:3px solid #bd750a}
+@media(max-width:640px){.reservation-missed-panel li{align-items:flex-start;flex-direction:column}}
