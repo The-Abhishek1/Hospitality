@@ -17,6 +17,12 @@ configure.txt
 *.key
 *.jks
 *.keystore
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+.artifacts/
 .DS_Store
 
 # Isolated guest-portal production artifacts

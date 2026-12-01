@@ -96,7 +96,7 @@ Detailed instructions: [local development](docs/local-development.md), [WhatsApp
 ```text
 apps/web/                     Hotel workspace, admin portal and focused guest pages
 apps/guest-portal/            Compatibility deployment for older guest links
-apps/android/                 Early Android staff app
+apps/android/                 Native staff app with role-based daily workflows
 supabase/migrations/          Schema, permissions and transactional workflows
 supabase/functions/           Webhooks, guest APIs and scheduled cloud workers
 supabase/tests/               pgTAP and concurrency checks
@@ -108,7 +108,7 @@ scripts/                      Local demo seed and maintenance utilities
 docs/                         Setup, feature behavior and integration guides
 ```
 
-The Android app is an early tasks/rooms implementation, not a replacement for the web workspace. See its [README](apps/android/README.md).
+The Android app provides a role-based owner summary, front-desk guest/document actions, housekeeping checklists, kitchen progress, guest requests, billing and conversations. Advanced setup opens the web workspace. See its [build, role and testing guide](apps/android/README.md).
 
 ## Checks
 
@@ -131,7 +131,7 @@ npm run test:payments
 npm run test:whatsapp-setup
 ```
 
-Additional suites are listed in each package's `package.json`. [CI](.github/workflows/ci.yml) covers database security/workflows, concurrency, application builds, behavior tests, workers and Edge Function type checks. Android is not part of CI. Synthetic provider tests do not establish live message delivery, merchant connectivity or OTA approval.
+Additional suites are listed in each package's `package.json`. [CI](.github/workflows/ci.yml) covers database security/workflows, concurrency, application builds, behavior tests, workers, Android assembly/unit tests/lint and Edge Function type checks. Synthetic provider tests do not establish live message delivery, merchant connectivity or OTA approval.
 
 ## Deployment and provider status
 

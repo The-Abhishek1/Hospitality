@@ -3,50 +3,199 @@ package com.hospitality.staff
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hospitality.staff.data.*
-import io.github.jan.supabase.auth.auth
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
+import java.time.LocalDate
+import java.util.UUID
 
 data class HomeState(
-    val properties: List<PropertyDto> = emptyList(),
-    val propertyId: String? = null,
-    val tasks: List<TaskDto> = emptyList(),
-    val units: List<UnitDto> = emptyList(),
-    val loading: Boolean = false,
+    val workspace: Workspace? = null,
+    val module: Module = Module.TODAY,
+    val data: JsonObject = EmptyJson,
+    val detail: JsonObject? = null,
+    val detailModule: Module? = null,
+    val detailId: String? = null,
+    val photo: ByteArray? = null,
+    val filter: String = "",
+    val query: String = "",
+    val page: Int = 1,
+    val from: String = "",
+    val to: String = "",
+    val loading: Boolean = true,
+    val busy: Boolean = false,
+    val error: String? = null,
     val message: String? = null,
 )
-
 class HomeViewModel(private val repo: StaffRepository = StaffRepository()) : ViewModel() {
     val state = MutableStateFlow(HomeState())
-    val userId: String? get() = Backend.client.auth.currentUserOrNull()?.id
+    private var loadingJob: Job? = null
+    private var generation = 0
+    private var actionJob: Job? = null
+    private val commandIds = mutableMapOf<String, String>()
+    private val detailHistory = mutableListOf<Pair<Module, String>>()
 
-    init { loadProperties() }
-
-    private fun loadProperties() = launchSafely {
-        val props = repo.properties()
-        state.update { it.copy(properties = props, propertyId = props.firstOrNull()?.id) }
-        refreshNow()
+    init { loadWorkspace() }
+    fun ensureLoaded() { if(state.value.workspace == null && !state.value.loading) loadWorkspace() }
+    fun clear() {
+        generation++; loadingJob?.cancel(); actionJob?.cancel(); commandIds.clear(); detailHistory.clear()
+        state.value = HomeState(loading = false)
     }
-
-    fun selectProperty(id: String) { state.update { it.copy(propertyId = id) }; refresh() }
-    fun refresh() = launchSafely { refreshNow() }
-
-    private suspend fun refreshNow() {
-        val pid = state.value.propertyId ?: return
-        val tasks = repo.openTasks(pid)
-        val units = repo.units(pid)
-        state.update { it.copy(tasks = tasks, units = units) }
+    private fun loadWorkspace(property: String? = null) {
+        if (state.value.busy) return
+        detailHistory.clear()
+        loadingJob?.cancel()
+        state.update { HomeState(module = it.module, loading = true) }
+        val ticket = ++generation
+        loadingJob = viewModelScope.launch {
+            try {
+                repo.call("accept_staff_invitations")
+                val w = repo.workspace(property)
+                val start = w.navigation.firstOrNull() ?: Module.MORE
+                state.value = HomeState(workspace = w, module = start, from = w.day, to = w.day, loading = true)
+                if (w.hotel != null) reload()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { state.update { it.copy(error = safeError(e)) } }
+            finally { if(ticket == generation) state.update { it.copy(loading = false) } }
+        }
     }
-
-    fun claim(id: String) = launchSafely { repo.claim(id); refreshNow() }
-    fun setStatus(id: String, status: String) = launchSafely { repo.setStatus(id, status); refreshNow() }
+    fun selectProperty(id: String) = loadWorkspace(id)
+    fun selectModule(module: Module) {
+        val s = state.value
+        if (s.busy || (module != Module.MORE && module !in s.workspace?.modules.orEmpty())) return
+        detailHistory.clear()
+        loadingJob?.cancel()
+        state.update { it.copy(module = module, data = EmptyJson, detail = null, detailId = null, detailModule = null, photo = null, filter = "", query = "", page = 1, error = null) }
+        refresh()
+    }
+    fun setFilter(filter: String) {
+        if (state.value.busy) return
+        state.update { it.copy(filter = filter, page = 1) }; refresh()
+    }
+    fun search(query: String) { state.update { it.copy(query = query.take(100), page = 1) }; refresh() }
+    fun page(delta: Int) { state.update { it.copy(page = (it.page + delta).coerceAtLeast(1)) }; refresh() }
+    fun dates(from: String, to: String) {
+        if (runCatching { LocalDate.parse(from); LocalDate.parse(to) }.isFailure || to < from || java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(from), LocalDate.parse(to)) > 366) {
+            state.update { it.copy(message = "Choose a valid date range of up to 367 days.") }; return
+        }
+        state.update { it.copy(from = from, to = to, page = 1) }; refresh()
+    }
+    fun refresh(silent: Boolean = false) {
+        if (state.value.busy || (silent && state.value.loading)) return
+        loadingJob?.cancel()
+        val ticket = ++generation
+        loadingJob = viewModelScope.launch {
+            if (!silent) state.update { it.copy(loading = true, error = null) }
+            try {
+                val id = state.value.workspace?.hotel?.id
+                val w = repo.workspace(id)
+                // Permission changes immediately remove inaccessible screens and their old data.
+                state.update { s ->
+                    if (s.module != Module.MORE && s.module !in w.modules) s.copy(workspace = w, from = s.from.ifBlank { w.day }, to = s.to.ifBlank { w.day }, module = w.navigation.first(), data = EmptyJson, detail = null, detailModule = null, detailId = null, photo = null)
+                    else s.copy(workspace = w, from = s.from.ifBlank { w.day }, to = s.to.ifBlank { w.day })
+                }
+                reload()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                // Do not retain another property's data after an access or refresh failure.
+                state.update { it.copy(error = safeError(e), data = EmptyJson, detail = null, detailModule = null, detailId = null, photo = null) }
+            } finally { if(ticket == generation) state.update { it.copy(loading = false) } }
+        }
+    }
+    private suspend fun reload() {
+        val s = state.value; val w = s.workspace ?: return; val pid = w.hotel?.id ?: return
+        val filters = json("q" to s.query, "page" to s.page)
+        val payload = when (s.module) {
+            Module.TODAY -> repo.objectCall("mobile_summary", json("p_property" to pid, "p_from" to s.from, "p_to" to s.to))
+            Module.GUESTS -> repo.objectCall("reservation_workspace", json("p_property" to pid, "p_filters" to JsonObject(filters + json("mode" to "list", "view" to when(s.filter) { "missed" -> "all"; "" -> "arrivals"; else -> s.filter }, "status" to if(s.filter == "missed") "confirmed" else "", "to" to if(s.filter == "missed") LocalDate.parse(w.day).minusDays(1).toString() else ""))))
+            Module.TASKS -> repo.objectCall("task_workspace", json("p_property" to pid, "p_filters" to JsonObject(filters + json("view" to s.filter.ifBlank { "mine" }))))
+            Module.ROOMS -> if (w.can("tasks.read")) repo.objectCall("task_workspace", json("p_property" to pid, "p_filters" to json("room_page" to s.page, "room_q" to s.query, "room_state" to s.filter.ifBlank { "all" })))
+                else repo.objectCall("inventory_workspace", json("p_property" to pid, "p_filters" to JsonObject(filters + json("mode" to "rooms", "state" to s.filter.ifBlank { "active" }))))
+            Module.REQUESTS -> repo.objectCall("service_desk_workspace", json("p_property" to pid, "p_filters" to JsonObject(filters + json("view" to s.filter.ifBlank { "active" }))))
+            Module.ORDERS -> repo.objectCall("orders_workspace", json("p_property" to pid, "p_filters" to JsonObject(filters + json("view" to s.filter.ifBlank { "active" }))))
+            Module.BILLING -> repo.objectCall("billing_workspace", json("p_property" to pid, "p_filters" to JsonObject(filters + json("view" to s.filter.ifBlank { "open" }))))
+            Module.INBOX -> repo.objectCall("inbox_workspace", json("p_property" to pid, "p_filters" to JsonObject(filters + json("status" to "open", "audience" to s.filter.ifBlank { "all" }))))
+            Module.MORE -> EmptyJson
+        }
+        state.update { it.copy(data = payload, error = null) }
+        if (s.detailId != null && s.detailModule != null) loadDetail(s.detailModule, s.detailId)
+    }
+    fun open(module: Module, id: String, rememberCurrent: Boolean = true) {
+        if (state.value.busy) return
+        val previous = state.value
+        if(rememberCurrent && previous.detailId != null && previous.detailModule != null && (previous.detailId != id || previous.detailModule != module)) detailHistory.add(previous.detailModule to previous.detailId)
+        loadingJob?.cancel()
+        state.update { it.copy(detail = null, detailId = id, detailModule = module, photo = null, loading = true, error = null) }
+        val ticket = ++generation
+        loadingJob = viewModelScope.launch {
+            try { loadDetail(module, id) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { state.update { it.copy(error = safeError(e)) } }
+            finally { if(ticket == generation) state.update { it.copy(loading = false) } }
+        }
+    }
+    private suspend fun loadDetail(module: Module, id: String) {
+        val pid = state.value.workspace?.hotel?.id ?: return
+        val args = json("p_property" to pid, "p_id" to id)
+        val detail = when(module) {
+            Module.GUESTS -> {
+                val stay = repo.objectCall("reservation_detail", args)
+                val journey = repo.objectCall("whatsapp_journey_workspace", json("p_property" to pid, "p_reservation" to id))
+                JsonObject(stay + ("journey" to journey))
+            }
+            Module.TASKS -> repo.objectCall("task_detail", args)
+            Module.REQUESTS -> repo.objectCall("service_request_detail", args)
+            Module.ORDERS -> repo.objectCall("order_detail", args)
+            Module.BILLING -> repo.objectCall("billing_detail", json("p_property" to pid, "p_reservation" to id, "p_page" to 1))
+            Module.INBOX -> repo.objectCall("inbox_workspace", json("p_property" to pid, "p_filters" to json("c" to id, "status" to "all")))
+            else -> EmptyJson
+        }
+        state.update { it.copy(detail = detail) }
+    }
+    fun back() {
+        if (state.value.busy) return
+        if(detailHistory.isNotEmpty()) { val previous = detailHistory.removeAt(detailHistory.lastIndex); open(previous.first, previous.second, false); return }
+        generation++; loadingJob?.cancel(); state.update { it.copy(detail = null, detailId = null, detailModule = null, photo = null, error = null, loading = false) }
+    }
     fun dismissMessage() = state.update { it.copy(message = null) }
-
-    // Database rules are the source of truth; surface their message instead of re-implementing them here.
-    private fun launchSafely(block: suspend () -> Unit) = viewModelScope.launch {
-        state.update { it.copy(loading = true) }
-        try { block() } catch (e: Exception) { state.update { s -> s.copy(message = e.message ?: "Something went wrong") } }
-        finally { state.update { it.copy(loading = false) } }
+    private fun action(name: String, args: JsonObject, idempotent: Boolean = true, success: String = "Saved. Your team and enabled guest messages update automatically.") {
+        if (state.value.busy || state.value.loading) return
+        loadingJob?.cancel()
+        val key = name + args.toString()
+        val request = commandIds.getOrPut(key) { UUID.randomUUID().toString() }
+        val params = if(idempotent) JsonObject(args + ("p_request" to JsonPrimitive(request))) else args
+        state.update { it.copy(busy = true, error = null) }
+        actionJob = viewModelScope.launch {
+            try {
+                repo.call(name, params); commandIds.remove(key)
+                reload(); state.update { it.copy(message = success) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { state.update { it.copy(message = safeError(e)) } }
+            finally { state.update { it.copy(busy = false) } }
+        }
     }
+    private fun scoped(row: JsonObject) = json("p_property" to state.value.workspace?.hotel?.id, "p_id" to row.text("id"), "p_version" to row.number("version"))
+    fun task(row: JsonObject, operation: String, details: JsonObject = EmptyJson) = action("task_action", JsonObject(scoped(row) + json("p_action" to operation, "p_details" to details)))
+    fun request(row: JsonObject, operation: String) = action("service_desk_action", JsonObject(scoped(row) + json("p_action" to operation, "p_details" to EmptyJson)))
+    fun order(row: JsonObject, status: String) = action("order_action", JsonObject(scoped(row) + json("p_action" to "status", "p_details" to json("status" to status))))
+    fun stay(row: JsonObject, operation: String, reason: String = "") = action("frontdesk_action", json("p_id" to row.text("id"), "p_version" to row.number("version"), "p_action" to operation, "p_reason" to reason), false)
+    fun beginSettlement(d: JsonObject) = action("billing_begin_settlement", json("p_property" to state.value.workspace?.hotel?.id, "p_reservation" to d.obj("stay").text("id"), "p_balance" to d.obj("summary").text("balance")), false, "Final bill prepared. Settle the remaining balance.")
+    fun payment(d: JsonObject, amount: String, method: String, reference: String) = action("billing_action", json("p_property" to state.value.workspace?.hotel?.id, "p_reservation" to d.obj("stay").text("id"), "p_action" to "payment", "p_details" to json("expected_balance" to d.obj("summary").text("balance"), "amount" to amount, "method" to method, "reference" to reference, "allow_credit" to false)), success = "Payment recorded. A settled final bill is invoiced automatically.")
+    fun refund(d: JsonObject, payment: String, amount: String, reason: String) = action("billing_action", json("p_property" to state.value.workspace?.hotel?.id, "p_reservation" to d.obj("stay").text("id"), "p_action" to "refund", "p_details" to json("expected_balance" to d.obj("summary").text("balance"), "payment_id" to payment, "amount" to amount, "reason" to reason)))
+    fun reviewDocument(id: String, approved: Boolean, note: String) = action("review_document", json("p_doc" to id, "p_decision" to if(approved) "approved" else "rejected", "p_note" to note), false)
+    fun loadPhoto(id: String) {
+        if(state.value.busy) return
+        state.update { it.copy(busy = true, photo = null) }
+        actionJob = viewModelScope.launch {
+            try { val photo = repo.documentPhoto(id); state.update { it.copy(photo = photo) } }
+            catch(e: CancellationException) { throw e }
+            catch(e: Exception) { state.update { it.copy(message = safeError(e)) } }
+            finally { state.update { it.copy(busy = false) } }
+        }
+    }
+    fun closePhoto() = state.update { it.copy(photo = null) }
+    fun chatAction(row: JsonObject, operation: String) = action("inbox_manage", json("p_conversation" to row.text("id"), "p_version" to row.number("version"), "p_action" to operation), false)
+    fun reply(row: JsonObject, body: String, template: String? = null) = action("inbox_send", json("p_conversation" to row.text("id"), "p_body" to body.takeIf { it.isNotBlank() }, "p_template" to template), success = "Message queued. Delivery status will update after WhatsApp accepts it.")
+    fun retryInvoice(invoice: String) = action("retry_invoice_delivery", json("p_property" to state.value.workspace?.hotel?.id, "p_invoice" to invoice), false)
 }

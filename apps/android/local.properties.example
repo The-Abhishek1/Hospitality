@@ -1,3 +1,5 @@
 # Copy to local.properties. Anon/publishable key ONLY, never the service-role key.
+# sdk.dir=/absolute/path/to/Android/Sdk
 supabase.url=http://10.0.2.2:54321
 supabase.anonKey=
+app.url=http://localhost:3000
