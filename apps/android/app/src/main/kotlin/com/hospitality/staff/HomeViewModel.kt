@@ -28,6 +28,7 @@ data class HomeState(
     val error: String? = null,
     val message: String? = null,
     val editor: DeskSession? = null,
+    val workEditor: WorkSession? = null,
     val selected: List<JsonObject> = emptyList(),
     val selecting: Boolean = false,
     val batchResults: List<JsonObject>? = null,
@@ -86,6 +87,20 @@ class HomeViewModel(private val repo: StaffRepository = StaffRepository()) : Vie
         state.update { it.copy(editor = null, module = Module.GUESTS, selected = emptyList(), detailModule = Module.GUESTS, detailId = result.reservation, detail = null, photo = null, filter = "all", page = 1, message = result.message) }
         refresh()
     }
+    fun newWork(mode: WorkMode, room: String = "", stay: String = "") {
+        val s = state.value; val w = s.workspace ?: return; val hotel = w.hotel ?: return
+        if(s.busy || s.loading || !w.can(mode.permission)) return
+        state.update { it.copy(workEditor = WorkSession(hotel, mode, room, stay)) }
+    }
+    fun closeWork(checkLatest: Boolean = false) {
+        val mode = state.value.workEditor?.mode ?: return
+        state.update { if(checkLatest) it.copy(workEditor = null, module = mode.module, detail = null, detailModule = null, detailId = null, filter = if(mode == WorkMode.TASK) "active" else "", query = "", page = 1) else it.copy(workEditor = null) }
+        refresh()
+    }
+    fun finishWork(result: WorkResult) {
+        state.update { it.copy(workEditor = null, module = result.module, detailModule = result.module, detailId = result.id, detail = null, photo = null, page = 1, filter = if(result.module == Module.TASKS) "active" else "", query = "", message = "${when(result.module) { Module.TASKS -> "Task created"; Module.REQUESTS -> "Guest request created"; else -> "Food order placed" }}.") }
+        refresh()
+    }
     fun toggleStay(row: JsonObject) {
         val s = state.value
         if(s.busy || s.workspace?.can("frontdesk.manage") != true || row.text("status") !in listOf("confirmed", "checked_in")) return
@@ -135,7 +150,7 @@ class HomeViewModel(private val repo: StaffRepository = StaffRepository()) : Vie
         state.update { it.copy(from = from, to = to, page = 1) }; refresh()
     }
     fun refresh(silent: Boolean = false) {
-        if (state.value.editor != null || state.value.busy || (silent && state.value.loading)) return
+        if (state.value.editor != null || state.value.workEditor != null || state.value.busy || (silent && state.value.loading)) return
         loadingJob?.cancel()
         val ticket = ++generation
         loadingJob = viewModelScope.launch {
@@ -230,7 +245,7 @@ class HomeViewModel(private val repo: StaffRepository = StaffRepository()) : Vie
     }
     private fun scoped(row: JsonObject) = json("p_property" to state.value.workspace?.hotel?.id, "p_id" to row.text("id"), "p_version" to row.number("version"))
     fun task(row: JsonObject, operation: String, details: JsonObject = EmptyJson) = action("task_action", JsonObject(scoped(row) + json("p_action" to operation, "p_details" to details)))
-    fun request(row: JsonObject, operation: String) = action("service_desk_action", JsonObject(scoped(row) + json("p_action" to operation, "p_details" to EmptyJson)))
+    fun request(row: JsonObject, operation: String, details: JsonObject = EmptyJson) = action("service_desk_action", JsonObject(scoped(row) + json("p_action" to operation, "p_details" to details)))
     fun order(row: JsonObject, status: String) = action("order_action", JsonObject(scoped(row) + json("p_action" to "status", "p_details" to json("status" to status))))
     fun stay(row: JsonObject, operation: String, reason: String = "") = action("frontdesk_action", json("p_id" to row.text("id"), "p_version" to row.number("version"), "p_action" to operation, "p_reason" to reason), false)
     fun beginSettlement(d: JsonObject) = action("billing_begin_settlement", json("p_property" to state.value.workspace?.hotel?.id, "p_reservation" to d.obj("stay").text("id"), "p_balance" to d.obj("summary").text("balance")), false, "Final bill prepared. Settle the remaining balance.")

@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hospitality.staff.WorkMode
 import com.hospitality.staff.HomeState
 import com.hospitality.staff.HomeViewModel
 import com.hospitality.staff.data.*
@@ -35,6 +36,7 @@ fun HomeScreen(onSignOut: () -> Unit, userId: String, vm: HomeViewModel = viewMo
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() } }
     LaunchedEffect(vm, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while(true) { delay(30_000); vm.refresh(silent = true) } } }
     s.editor?.let { editor -> FrontDeskScreen(editor, userId, vm::finishEditor, vm::closeEditor); return }
+    s.workEditor?.let { editor -> OperationsScreen(editor, userId, vm::finishWork, vm::closeWork); return }
     BackHandler(enabled = s.detailId != null && !s.busy) { vm.back() }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = {
         TopAppBar(title = {
@@ -133,6 +135,10 @@ private fun filters(module: Module) = when(module) {
         if(s.module == Module.GUESTS && s.workspace?.can("reservations.write") == true) item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Button(onClick = { vm.book() }, enabled = !s.busy && !s.loading, modifier = Modifier.weight(1f)) { Text("New reservation") }; if(s.workspace.can("frontdesk.manage")) OutlinedButton(onClick = { vm.book(true) }, enabled = !s.busy && !s.loading, modifier = Modifier.weight(1f)) { Text("Walk-in") } }
         }
+        val createMode = when(s.module) { Module.TASKS, Module.ROOMS -> WorkMode.TASK; Module.REQUESTS -> WorkMode.REQUEST; Module.ORDERS -> WorkMode.ORDER; else -> null }
+        if(createMode != null && s.workspace?.can(createMode.permission) == true) item {
+            Button(onClick = { vm.newWork(createMode) }, enabled = !s.busy && !s.loading, modifier = Modifier.fillMaxWidth()) { Text(createMode.title) }
+        }
         if(s.module == Module.GUESTS && s.workspace?.can("frontdesk.manage") == true && rows.isNotEmpty()) item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { OutlinedButton(onClick = vm::toggleSelection, enabled = !s.busy && !s.loading) { Text(if(s.selecting) "Cancel selection" else "Select guests") }; if(s.selecting) TextButton(onClick = vm::selectPage, enabled = !s.busy && !s.loading) { Text("Select this page") } } }
         if(s.module == Module.GUESTS && s.selected.isNotEmpty()) item { Panel("${s.selected.size} guests selected") {
             Caption("Each stay is checked independently. Documents, room readiness, pending orders and billing checks still apply.")
@@ -144,7 +150,7 @@ private fun filters(module: Module) = when(module) {
             if(s.module == Module.GUESTS && s.selecting && s.workspace?.can("frontdesk.manage") == true && row.text("status") in listOf("confirmed", "checked_in")) CheckAgreement("Select ${row.text("full_name", "guest")}", s.selected.any { it.text("id") == row.text("id") }, !s.busy && !s.loading) { vm.toggleStay(row) }
             RecordCard(s.module, row, s.workspace!!.hotel!!.currency, !s.busy) {
                 when {
-                    s.module == Module.ROOMS -> if(row.text("task_id").isNotBlank()) vm.open(Module.TASKS, row.text("task_id")) else roomNotice = true
+                    s.module == Module.ROOMS -> if(row.text("task_id").isNotBlank()) vm.open(Module.TASKS, row.text("task_id")) else if(s.workspace?.can("tasks.assign") == true) vm.newWork(WorkMode.TASK, room = row.text("id")) else roomNotice = true
                     s.module == Module.BILLING -> vm.open(Module.BILLING, row.text("reservation_id"))
                     else -> vm.open(s.module, row.text("id"))
                 }

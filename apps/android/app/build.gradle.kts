@@ -25,8 +25,8 @@ android {
         applicationId = "com.hospitality.staff"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", "\"${local.getProperty("supabase.url", "http://10.0.2.2:54321")}\"")
         buildConfigField("String", "APP_URL", "\"${local.getProperty("app.url", "https://xcloak-hospitality.vercel.app")}\"")

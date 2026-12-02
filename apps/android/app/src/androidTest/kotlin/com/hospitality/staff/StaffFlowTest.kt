@@ -48,12 +48,30 @@ class StaffFlowTest {
         assertEquals("done", vm.state.value.detail?.obj("task")?.text("status"))
         assertFalse(vm.state.value.workspace!!.modules.contains(Module.BILLING))
     }
+    @Test fun managerChangesTaskAssignmentWithCurrentVersion() {
+        val repo = FixtureRepository(owner = true); val vm = HomeViewModel(repo)
+        ui.setContent { HospitalityTheme { HomeScreen({}, "manager", vm) } }
+        ui.waitUntil(10_000) { !vm.state.value.loading }
+        ui.runOnIdle { vm.selectModule(Module.TASKS) }
+        ui.waitUntil(10_000) { !vm.state.value.loading }
+        ui.onNodeWithText("Clean room 101").performClick()
+        ui.waitUntil(10_000) { vm.state.value.detail != null && !vm.state.value.loading }
+        ui.onNodeWithText("Assign to").performScrollTo()
+        ui.onAllNodesWithText("QA Team Member").onLast().performClick()
+        ui.onNodeWithText("Unassigned").performClick()
+        ui.onNodeWithText("Save assignment").performScrollTo().performClick()
+        ui.onNodeWithText("Confirm assignment").performClick()
+        ui.waitUntil(10_000) { repo.assignment != null && !vm.state.value.busy }
+        assertEquals(1, repo.assignment!!.number("p_version"))
+        assertEquals("", repo.assignment!!.obj("p_details").text("assignee"))
+    }
     private fun screenshot(name: String) {
         val file = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, name)
         file.outputStream().use { ui.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
     private class FixtureRepository(val owner: Boolean) : StaffRepository() {
         var towels = false; var bathroom = false; var done = false; var version = 1
+        var assignment: JsonObject? = null
         private fun workspace(pid: String) = json("user_id" to if(owner) "owner" else "housekeeper", "name" to "QA Team Member", "membership" to if(owner) "owner" else "member", "roles" to JsonArray(listOf(JsonPrimitive(if(owner) "manager" else "housekeeping"))),
             "properties" to JsonArray(listOf(json("id" to "p1", "name" to "Test Hotel", "timezone" to "Asia/Kolkata", "currency" to "INR"), json("id" to "p2", "name" to "Second Test Hotel", "timezone" to "Asia/Kolkata", "currency" to "INR"))),
             "property" to json("id" to pid, "name" to if(pid == "p1") "Test Hotel" else "Second Test Hotel", "timezone" to "Asia/Kolkata", "currency" to "INR"),
@@ -64,8 +82,8 @@ class StaffFlowTest {
             "mobile_workspace" -> workspace(args.text("p_property", "p1"))
             "mobile_summary" -> json("stays" to json("scheduled_checkins" to 2, "scheduled_checkouts" to 1, "checked_in" to 1, "checked_out" to 0, "in_house_now" to 4, "missed_arrivals" to 0), "money" to json("collected" to "12500.50", "refunded" to 0))
             "task_workspace" -> json("rows" to JsonArray(listOf(task())), "total" to 1)
-            "task_detail" -> json("task" to task(), "can_work" to true, "can_claim" to false, "checklist" to JsonArray(listOf(json("id" to "towels", "label" to "Bedroom › Refresh towels", "done" to towels), json("id" to "bathroom", "label" to "Bathroom › Inspect bathroom", "done" to bathroom))))
-            "task_action" -> { val details = args.obj("p_details"); if(args.text("p_action") == "check") { if(details.text("item") == "towels") towels = details.text("done") == "true" else bathroom = details.text("done") == "true" } else if(details.text("status") == "done") { check(towels && bathroom); done = true }; version++; JsonPrimitive("task1") }
+            "task_detail" -> json("task" to task(), "can_work" to true, "can_manage" to owner, "assignees" to JsonArray(listOf(json("id" to "housekeeper", "name" to "QA Team Member"))), "can_claim" to false, "checklist" to JsonArray(listOf(json("id" to "towels", "label" to "Bedroom › Refresh towels", "done" to towels), json("id" to "bathroom", "label" to "Bathroom › Inspect bathroom", "done" to bathroom))))
+            "task_action" -> { val details = args.obj("p_details"); if(args.text("p_action") == "assign") assignment = args else if(args.text("p_action") == "check") { if(details.text("item") == "towels") towels = details.text("done") == "true" else bathroom = details.text("done") == "true" } else if(details.text("status") == "done") { check(towels && bathroom); done = true }; version++; JsonPrimitive("task1") }
             else -> EmptyJson
         }
     }

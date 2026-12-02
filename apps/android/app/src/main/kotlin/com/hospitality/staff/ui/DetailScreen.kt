@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import com.hospitality.staff.WorkMode
 import com.hospitality.staff.HomeState
 import com.hospitality.staff.HomeViewModel
 import com.hospitality.staff.data.*
@@ -60,6 +61,10 @@ import java.math.BigDecimal
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Heading(guest.text("full_name", "Guest"), "Booking ${r.text("id").take(8).uppercase()}"); Spacer(Modifier.height(8.dp)); StatusTag(r.text("status")) }
         item { Panel("Stay details") { Field("Check-in", displayDay(r.text("check_in"))); Field("Check-out", displayDay(r.text("check_out"))); Field("Room", room.text("name", "Unassigned")); Field("Room readiness", label(room.text("housekeeping_status", "unassigned"))); Field("Members", (r.number("adults") + r.number("children")).toString()); Field("Phone", guest.text("phone")); Field("Email", guest.text("email")); if(s.workspace.can("finance.read") || s.workspace.can("billing.manage")) Field("Booked room total", money(r.amount("total_amount"), hotel.currency)) } }
+        if(r.text("status") in setOf("confirmed", "checked_in") && (s.workspace.can("guest_requests.manage") || (r.text("status") == "checked_in" && s.workspace.can("orders.place")))) item { Panel("Help this guest") {
+            if(s.workspace.can("guest_requests.manage")) OutlinedButton(onClick = { vm.newWork(WorkMode.REQUEST, stay = r.text("id")) }, enabled = active, modifier = Modifier.fillMaxWidth()) { Text("New guest request") }
+            if(r.text("status") == "checked_in" && s.workspace.can("orders.place")) OutlinedButton(onClick = { vm.newWork(WorkMode.ORDER, stay = r.text("id")) }, enabled = active, modifier = Modifier.fillMaxWidth()) { Text("Order food for guest") }
+        } }
         if(d.flag("can_write")) item { Panel("Manage this stay") {
             OutlinedButton(onClick = vm::editGuest, enabled = active, modifier = Modifier.fillMaxWidth()) { Text("Edit guest details") }
             if(r.text("status") == "confirmed" && r.text("source") != "ota") OutlinedButton(onClick = vm::editStay, enabled = active, modifier = Modifier.fillMaxWidth()) { Text("Change dates, room & price") }
@@ -134,21 +139,26 @@ import java.math.BigDecimal
             lastCategory = category
             item(key = item.text("id")) { Card(Modifier.fillMaxWidth()) { CheckAgreement(parts.last(), item.flag("done"), editable) { checked -> vm.task(task, "check", json("item" to item.text("id"), "done" to checked.toString())) } } }
         }
-        item { WebButton(s.workspace!!.hotel!!.id, "tasks/${task.text("id")}", "Assignment, notes & history") }
+        if(d.flag("can_manage") && task.text("status") in setOf("open", "in_progress")) item { AssignmentPanel(task.text("assignee_id"), d.rows("assignees"), active) { id -> vm.task(task, "assign", json("assignee" to id)) } }
+        item { WorkComments(d, active && d.flag("can_work")) { body -> vm.task(task, "comment", json("body" to body)) } }
+        item { WebButton(s.workspace!!.hotel!!.id, "tasks/${task.text("id")}", "Full task history") }
     }
 }
 @Composable private fun RequestDetail(s: HomeState, d: JsonObject, vm: HomeViewModel) {
     val row = d.obj("request"); val active = !s.busy && !s.loading
+    val canProgress = if(row.text("task_id").isBlank()) d.flag("can_manage") else d.flag("can_work")
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Heading(row.text("title"), "${row.text("guest_name")} · ${row.text("room", "Room unassigned")}"); Spacer(Modifier.height(8.dp)); StatusTag(row.text("status")) }
         item { Panel("Guest request") { if(row.text("notes").isNotBlank()) Text(row.text("notes")); Field("Service", row.text("service_name", row.text("title"))); Field("Priority", label(row.text("priority"))); Field("Assigned to", row.text("assignee_name", "Unassigned")); if(row.text("due_at").isNotBlank()) Field("Target", displayTime(row.text("due_at"), s.workspace!!.hotel!!.timezone)) } }
+        if(d.flag("can_assign") && row.text("task_id").isNotBlank() && row.text("status") in setOf("new", "in_progress")) item { AssignmentPanel(row.text("assignee_id"), d.rows("assignees"), active) { id -> vm.request(row, "assign", json("assignee" to id)) } }
+        item { WorkComments(d, active && d.flag("can_comment")) { body -> vm.request(row, "comment", json("body" to body)) } }
         item { Panel("Next action") {
             if(d.flag("can_claim")) Button(onClick = { vm.request(row, "claim") }, enabled = active, modifier = Modifier.fillMaxWidth()) { Text("Assign to me") }
-            if((d.flag("can_manage") || d.flag("can_work")) && row.text("status") == "new") Button(onClick = { vm.request(row, "start") }, enabled = active, modifier = Modifier.fillMaxWidth()) { Text("Start service") }
+            if(canProgress && row.text("status") == "new") Button(onClick = { vm.request(row, "start") }, enabled = active, modifier = Modifier.fillMaxWidth()) { Text("Start service") }
             if(row.text("task_id").isNotBlank() && s.workspace!!.can("tasks.read")) { Text("A linked task tracks this service. Finish its required checks before completing it."); OutlinedButton(onClick = { vm.open(Module.TASKS, row.text("task_id")) }, enabled = active, modifier = Modifier.fillMaxWidth()) { Text("Open linked task & checklist") } }
-            if((d.flag("can_manage") || d.flag("can_work")) && row.text("status") == "in_progress") ConfirmButton("Complete service", "Confirm the guest's service is finished. Enabled WhatsApp progress and feedback messages follow automatically.", active) { vm.request(row, "complete") }
+            if(canProgress && row.text("status") == "in_progress") ConfirmButton("Complete service", "Confirm the guest's service is finished. Enabled WhatsApp progress and feedback messages follow automatically.", active) { vm.request(row, "complete") }
             if(d.obj("feedback").isNotEmpty()) Field("Guest feedback", "${d.obj("feedback").text("rating")} / 5")
-            WebButton(s.workspace!!.hotel!!.id, "requests/${row.text("id")}", "Request notes & history")
+            WebButton(s.workspace!!.hotel!!.id, "requests/${row.text("id")}", "Full request history")
         } }
     }
 }
@@ -278,4 +288,26 @@ import java.math.BigDecimal
             items(templates, key = { it.text("id") }) { t -> TextButton(onClick = { template = t.text("id"); choosing = false }, modifier = Modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth()) { Text(t.text("name"), fontWeight = FontWeight.SemiBold); Text(t.text("body"), maxLines = 2, style = MaterialTheme.typography.bodySmall) } } }
         }
     }, confirmButton = { TextButton(onClick = { choosing = false }) { Text("Close") } })
+}
+
+@Composable private fun AssignmentPanel(current: String, assignees: List<JsonObject>, enabled: Boolean, save: (String) -> Unit) {
+    var choice by remember(current) { mutableStateOf(current) }; var confirm by remember { mutableStateOf(false) }
+    Panel("Team assignment") {
+        DeskPicker("Assign to", choice, listOf("" to "Unassigned") + assignees.map { it.text("id") to it.text("name") }, enabled) { choice = it }
+        OutlinedButton(onClick = { confirm = true }, enabled = enabled && choice != current, modifier = Modifier.fillMaxWidth()) { Text("Save assignment") }
+    }
+    if(confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Change assignment?") }, text = { Text(if(choice.isBlank()) "The task will become available for an eligible teammate to claim." else "Assign this work to ${assignees.find { it.text("id") == choice }?.text("name") ?: "the selected teammate"}?") }, confirmButton = { TextButton(onClick = { confirm = false; save(choice) }) { Text("Confirm assignment") } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+}
+@Composable private fun WorkComments(d: JsonObject, enabled: Boolean, save: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }; var submitted by remember { mutableStateOf<String?>(null) }
+    val comments = d.rows("comments")
+    LaunchedEffect(comments) { if(submitted != null && comments.any { it.text("body") == submitted }) { if(text == submitted) text = ""; submitted = null } }
+    Panel("Team notes") {
+        comments.takeLast(8).forEach { comment -> Text(comment.text("body")); Caption(comment.text("author_name", "Hotel team")) }
+        if(enabled || text.isNotBlank()) {
+            OutlinedTextField(text, { text = it.take(2000) }, label = { Text("Internal update") }, minLines = 2, maxLines = 5, enabled = enabled, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { submitted = text.trim(); save(text.trim()) }, enabled = enabled && text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Add team note") }
+        }
+        if(comments.isEmpty() && !enabled) Caption("No team notes yet.")
+    }
 }

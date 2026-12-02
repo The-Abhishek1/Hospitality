@@ -108,7 +108,7 @@ scripts/                      Local demo seed and maintenance utilities
 docs/                         Setup, feature behavior and integration guides
 ```
 
-The Android app provides a role-based owner summary, native reservations and walk-ins, guest/stay editing, batch check-in/out, document review, housekeeping checklists, kitchen progress, guest requests, billing and conversations. Advanced setup opens the web workspace. See its [build, role and testing guide](apps/android/README.md).
+The Android app provides a role-based owner summary, native reservations and walk-ins, guest/stay editing, batch check-in/out, document review, task creation/assignment, housekeeping checklists, native food ordering with sizes and tax, kitchen progress, guest request creation/routing, billing and conversations. Advanced setup opens the web workspace. See its [build, role and testing guide](apps/android/README.md).
 
 ## Checks
 
