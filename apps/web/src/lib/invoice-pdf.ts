@@ -27,7 +27,7 @@ export async function invoicePdf(d:IssuedInvoice,background?:Uint8Array):Promise
   const text=lines(item.description.replace(/\b\d{4}-\d{2}-\d{2}\b/g,day),9,300);if(y-30<bottom){next(30);tableHeading();}
   const first=y;draw(day(item.date),365,first,9);const value=amount(item.amount);draw(value,550-width(value,9),first,9);
   for(const line of text){if(y-17<bottom){next(20);tableHeading();draw('(continued)',365,y,8);}draw(line,45,y,9);y-=14;}
-  y-=config?.layout==='compact'?4:10;page.drawLine({start:{x:40,y:y+4},end:{x:555,y:y+4},thickness:.5,color:rgb(.82,.85,.88)});
+  y-=config?.layout==='compact'?4:10;page.drawLine({start:{x:40,y},end:{x:555,y},thickness:.5,color:rgb(.82,.85,.88)});y-=10;
  }
  y-=8;paragraph('Invoice total: '+s.currency+' '+amount(s.total),13);if(s.payments!==undefined)paragraph('Payments at issue: '+s.currency+' '+amount(s.payments));if(s.refunds!==undefined)paragraph('Refunds before issue: '+s.currency+' '+amount(s.refunds));paragraph('Balance at issue: '+s.currency+' 0.00',11);y-=10;
  paragraph(config?.footer||'Thank you for staying with us.',11);paragraph('This invoice records the ledger at issue. Later refunds and credit notes are separate documents.',9);paragraph('Order charges include their recorded tax. No additional accommodation tax is calculated by this document.',9);
