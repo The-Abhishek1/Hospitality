@@ -27,7 +27,7 @@ Feature access depends on the user's role and the selected property. External de
 
 Open **Property settings → Invoices & GST** (also linked from **Billing → Invoice settings**). Set the hotel's legal name and GSTIN, choose the next invoice number, prefix/suffix and minimum digits, then upload invoice references and A4 letterheads. Uploads accept JPG, PNG or PDF up to 4 MB; a background is one page, a reference may have up to five pages. Choose standard or compact layout and preview saved settings before issuing an invoice. Reference files are stored for comparison, not automatically converted into a billing formula.
 
-Number allocation is atomic per hotel. Counters cannot move backwards. Issued invoices retain their original identity, stationery and financial snapshot; later changes affect future invoices. GSTIN configuration does not add or recalculate tax. Amounts come from the posted ledger. Uploads are private, rebuilt as static PDF pages, and included in hotel/business deletion. Migration **155** is required.
+Number allocation is atomic per hotel. Counters cannot move backwards. Issued invoices retain their original identity, stationery and financial snapshot; later changes affect future invoices. GSTIN configuration does not add or recalculate tax. Amounts come from the posted ledger. Uploads are private, rebuilt as static PDF pages, and included in hotel/business deletion. Migrations **155–156** are required.
 
 Typed Inbox replies and photo attachments are available within the customer's 24-hour WhatsApp reply window. Outside it, use an approved template; the composer explains when free-form replies become available.
 

@@ -25,8 +25,8 @@ select throws_ok(format('insert into public.invoice_assets(property_id,kind,name
 \set config '{"legal_name":"Sample Resort","gstin":"29ASJPG5865E3ZE","prefix":"A-","suffix":"-26-27","include_year":false,"digits":4,"next_number":8,"layout":"compact","background_id":"15500000-0000-4000-8000-000000000050","reference_id":null,"top_mm":52,"bottom_mm":42,"footer":"Thank you for visiting."}'
 select lives_ok(format('select public.invoice_settings_save(%L,0,%L)',:'pid',:'config'),'owner can choose GSTIN, stationery and a starting number');
 select is((public.invoice_settings_workspace(:'pid')->>'next_number')::integer,8,'custom next invoice number is reserved');
-select throws_ok(format('select public.invoice_settings_save(%L,0,%L)',:'pid',:'config'),'40001',null,'stale settings changes cannot overwrite newer ones');
-select throws_ok(format('select public.invoice_settings_save(%L,null,%L)',:'pid',:'config'),'40001',null,'missing version cannot bypass concurrency checks');
+select throws_ok(format('select public.invoice_settings_save(%L,0,%L)',:'pid',:'config'),'22023',null,'stale settings changes cannot overwrite newer ones');
+select throws_ok(format('select public.invoice_settings_save(%L,null,%L)',:'pid',:'config'),'22023',null,'missing version cannot bypass concurrency checks');
 select throws_ok(format('select public.invoice_settings_save(%L,1,%L)',:'pid',jsonb_set(:'config'::jsonb,'{background_id}','"15500000-0000-4000-8000-000000000051"')),'22023',null,'foreign hotel letterhead is rejected');
 select throws_ok(format('select public.invoice_settings_save(%L,1,%L)',:'pid',jsonb_set(:'config'::jsonb,'{gstin}','"INVALID"')),'23514',null,'invalid GSTIN is rejected');
 select throws_ok(format('select public.invoice_settings_save(%L,1,%L)',:'pid',jsonb_set(:'config'::jsonb,'{next_number}','7')),'22023',null,'number cannot move backwards');
