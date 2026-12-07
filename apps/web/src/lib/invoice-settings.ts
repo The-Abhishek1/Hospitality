@@ -1,0 +1,4 @@
+export type InvoiceSettings={version:number;legal_name:string;gstin:string;prefix:string;suffix:string;include_year:boolean;digits:number;layout:'standard'|'compact';background_id:string|null;reference_id:string|null;top_mm:number;bottom_mm:number;footer:string};
+export type InvoiceSettingsWorkspace={settings:InvoiceSettings|null;next_number:number;assets:{id:string;name:string;kind:'background'|'reference'}[];property:{name:string;address:string;city:string;country_code:string;email:string;phone:string;timezone:string;currency:string}};
+export const invoiceDefaults:InvoiceSettings={version:0,legal_name:'',gstin:'',prefix:'INV-',suffix:'',include_year:true,digits:6,layout:'standard',background_id:null,reference_id:null,top_mm:15,bottom_mm:20,footer:'Thank you for staying with us.'};
+export function invoiceNumber(s:InvoiceSettings,n:number,year:string){return s.prefix+(s.include_year?year+'-':'')+String(n).padStart(s.digits,'0')+s.suffix;}

@@ -16,3 +16,5 @@
 .ib-audience-tabs{display:flex;gap:4px;padding:0 12px 10px;border-bottom:1px solid var(--dash-border,#d8e1eb)}
 .ib-audience-tabs a{display:flex;align-items:center;justify-content:center;gap:5px;flex:1;min-width:0;padding:9px 4px;border-radius:8px;font-size:12px;font-weight:600;color:#52677f;text-decoration:none}
 .ib-audience-tabs a[aria-current=page]{background:#1f3a5a;color:#fff}.ib-audience-tabs span{font-size:11px;opacity:.8}
+
+.ib-window-explanation{padding:10px 12px;background:#edf3fb;border-radius:6px;font-size:13px;line-height:1.6;color:#3c5574;margin:8px 0}

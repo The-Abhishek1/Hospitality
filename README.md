@@ -18,10 +18,18 @@ Guests communicate through WhatsApp. Documents, food selection and itemized bill
 | Inbox and campaigns | Conversation search, guest/enquiry views, staff assignment, human handoff, photo replies, filtered campaign audiences, scheduling and recipient delivery status. |
 | Food and services | Menu photos, dietary labels, portions, restaurant/room-service availability, CSV/Excel menu import, kitchen progress, service requests and guest feedback. |
 | Housekeeping and staff | Assigned tasks, room cleaning, categorized completion checklists, attendance, leave, staff import and individual/group salary settings. |
-| Billing | Guided bill review, settlement, automatic invoicing and explicit checkout; invoice PDFs and WhatsApp delivery status/retry; manual collections, adjustments, refunds, credit notes, night audits and per-hotel Razorpay connections. |
+| Billing | Guided bill review, settlement, automatic invoicing and explicit checkout; invoice PDFs, per-hotel GSTIN/numbering/letterheads and WhatsApp delivery status/retry; manual collections, adjustments, refunds, credit notes, night audits and per-hotel Razorpay connections. |
 | Administration | Business/hotel directories, plans, account suspension, property archive/reopen and platform-admin hotel/business deletion workflows. |
 
 Feature access depends on the user's role and the selected property. External delivery and collection also require the relevant provider connection and background worker.
+
+## Hotel invoices
+
+Open **Property settings → Invoices & GST** (also linked from **Billing → Invoice settings**). Set the hotel's legal name and GSTIN, choose the next invoice number, prefix/suffix and minimum digits, then upload invoice references and A4 letterheads. Uploads accept JPG, PNG or PDF up to 4 MB; a background is one page, a reference may have up to five pages. Choose standard or compact layout and preview saved settings before issuing an invoice. Reference files are stored for comparison, not automatically converted into a billing formula.
+
+Number allocation is atomic per hotel. Counters cannot move backwards. Issued invoices retain their original identity, stationery and financial snapshot; later changes affect future invoices. GSTIN configuration does not add or recalculate tax. Amounts come from the posted ledger. Uploads are private, rebuilt as static PDF pages, and included in hotel/business deletion. Migration **155** is required.
+
+Typed Inbox replies and photo attachments are available within the customer's 24-hour WhatsApp reply window. Outside it, use an approved template; the composer explains when free-form replies become available.
 
 ## WhatsApp guest flow
 
@@ -166,5 +174,6 @@ Keep service-role keys, Resend keys, Meta secrets, encryption keys and merchant 
 - [Food menu and ordering](docs/food-menu.md)
 - [Focused guest tasks and document review](docs/guest-tasks.md)
 - [WhatsApp setup and transport](docs/whatsapp.md)
+- [Separate WhatsApp product: extraction plan](docs/whatsapp-product-extraction.md)
 - [WhatsApp campaigns](docs/whatsapp-campaigns.md)
 - [Property closure and reopening](docs/property-lifecycle.md)

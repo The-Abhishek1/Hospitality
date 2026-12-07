@@ -31,7 +31,7 @@
     "test:hotel-information": "node --test tests/hotel-message-resources.test.mjs",
     "test:operations": "node --test tests/operational-flows.test.mjs",
     "test:menu-import": "node --test tests/menu-import.test.mjs tests/menu-import-api.test.mjs",
-    "test:invoice-pdf": "node --test tests/invoice-pdf.test.mjs"
+    "test:invoice-pdf": "node --test tests/invoice-pdf.test.mjs tests/invoice-settings.test.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "1.1.1",
